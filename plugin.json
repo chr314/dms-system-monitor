@@ -2,7 +2,7 @@
   "id": "systemMonitor",
   "name": "System Monitor",
   "description": "Real-time CPU, temperature, RAM, network, disk and GPU line charts for the DankBar",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Christoforos Aslanov",
   "icon": "monitoring",
   "type": "widget",

@@ -19,16 +19,10 @@ PluginComponent {
     readonly property int sampleIntervalMs: DgopService.updateInterval
     readonly property int maxPoints: Math.max(2, Math.round(historySeconds * 1000 / sampleIntervalMs))
     readonly property bool useCustomColors: pluginData.useCustomColors ?? false
+    readonly property bool smoothCharts: pluginData.smoothCharts ?? true
     readonly property string gpuPciId: pluginData.gpuPciId ?? ""
 
-    property var cpuHistory: []
-    property var tempHistory: []
-    property var memHistory: []
-    property var netRxHistory: []
-    property var netTxHistory: []
-    property var diskReadHistory: []
-    property var diskWriteHistory: []
-    property var gpuTempHistory: []
+    property var histories: ({})
 
     readonly property var selectedGpu: {
         const gpus = DgopService.availableGpus || [];
@@ -39,34 +33,84 @@ PluginComponent {
         return gpus.length > 0 ? gpus[0] : null;
     }
 
-    readonly property var metrics: {
-        const defs = [];
-        if (showCpu)
-            defs.push({ key: "cpu", label: "CPU", icon: "memory", colorKeys: ["cpuColor"], themeColors: [Theme.primary], autoScale: false });
-        if (showTemp)
-            defs.push({ key: "temp", label: "Temp", icon: "device_thermostat", colorKeys: ["tempColor"], themeColors: [Theme.tertiary], autoScale: false });
-        if (showMem)
-            defs.push({ key: "mem", label: "RAM", icon: "developer_board", colorKeys: ["memColor"], themeColors: [Theme.secondary], autoScale: false });
-        if (showNet)
-            defs.push({ key: "net", label: "Network", icon: "network_check", colorKeys: ["netRxColor", "netTxColor"], themeColors: [Theme.warning, Theme.error], autoScale: true });
-        if (showDisk)
-            defs.push({ key: "disk", label: "Disk", icon: "storage", colorKeys: ["diskReadColor", "diskWriteColor"], themeColors: [Theme.info, Theme.success], autoScale: true });
-        if (showGpu)
-            defs.push({ key: "gpu", label: "GPU", icon: "auto_awesome_mosaic", colorKeys: ["gpuColor"], themeColors: [Theme.tertiary], autoScale: false });
-        return defs.map(d => ({
-            key: d.key,
-            label: d.label,
-            icon: d.icon,
-            autoScale: d.autoScale,
-            showIcon: pluginData[d.key + "ShowIcon"] ?? true,
-            showValue: pluginData[d.key + "ShowValue"] ?? false,
-            color: metricColor(d.colorKeys[0], d.themeColors[0]),
-            color2: d.colorKeys.length > 1 ? metricColor(d.colorKeys[1], d.themeColors[1]) : "transparent"
-        }));
-    }
+    readonly property var metricDefs: [
+        {
+            key: "cpu",
+            show: showCpu,
+            module: "cpu",
+            label: "CPU",
+            icon: "memory",
+            series: ["cpu"],
+            colors: [["cpuColor", "primary"]],
+            autoScale: false
+        },
+        {
+            key: "temp",
+            show: showTemp,
+            module: "cpu",
+            label: "Temp",
+            icon: "device_thermostat",
+            series: ["temp"],
+            colors: [["tempColor", "tertiary"]],
+            autoScale: false
+        },
+        {
+            key: "mem",
+            show: showMem,
+            module: "memory",
+            label: "RAM",
+            icon: "developer_board",
+            series: ["mem"],
+            colors: [["memColor", "secondary"]],
+            autoScale: false
+        },
+        {
+            key: "net",
+            show: showNet,
+            module: "network",
+            label: "Network",
+            icon: "network_check",
+            series: ["netRx", "netTx"],
+            colors: [["netRxColor", "warning"], ["netTxColor", "error"]],
+            autoScale: true
+        },
+        {
+            key: "disk",
+            show: showDisk,
+            module: "disk",
+            label: "Disk",
+            icon: "storage",
+            series: ["diskRead", "diskWrite"],
+            colors: [["diskReadColor", "info"], ["diskWriteColor", "success"]],
+            autoScale: true
+        },
+        {
+            key: "gpu",
+            show: showGpu,
+            module: "gpu",
+            label: "GPU",
+            icon: "auto_awesome_mosaic",
+            series: ["gpuTemp"],
+            colors: [["gpuColor", "tertiary"]],
+            autoScale: false
+        }
+    ]
 
-    function metricColor(settingKey, themeColor) {
-        return useCustomColors ? (pluginData[settingKey] ?? themeColor) : themeColor;
+    readonly property var metrics: metricDefs.filter(d => d.show).map(d => ({
+        key: d.key,
+        label: d.label,
+        icon: d.icon,
+        series: d.series,
+        autoScale: d.autoScale,
+        showIcon: pluginData[d.key + "ShowIcon"] ?? true,
+        showValue: pluginData[d.key + "ShowValue"] ?? false,
+        showChart: pluginData[d.key + "ShowChart"] ?? true,
+        color: metricColor(d.colors[0]),
+        color2: d.colors.length > 1 ? metricColor(d.colors[1]) : "transparent"
+    }))
+
+    function metricColor(pair) {
+        return useCustomColors ? (pluginData[pair[0]] ?? Theme[pair[1]]) : Theme[pair[1]];
     }
 
     popoutWidth: 380
@@ -74,16 +118,10 @@ PluginComponent {
 
     readonly property var requiredModules: {
         const mods = [];
-        if (showCpu || showTemp)
-            mods.push("cpu");
-        if (showMem)
-            mods.push("memory");
-        if (showNet)
-            mods.push("network");
-        if (showDisk)
-            mods.push("disk");
-        if (showGpu)
-            mods.push("gpu");
+        for (const d of metricDefs) {
+            if (d.show && !mods.includes(d.module))
+                mods.push(d.module);
+        }
         return mods;
     }
 
@@ -94,7 +132,7 @@ PluginComponent {
     property bool _ready: false
 
     onRequiredModulesChanged: {
-        if (!_ready)
+        if (!_ready || JSON.stringify(requiredModules) === JSON.stringify(_activeModules))
             return;
         const previous = _activeModules;
         DgopService.addRef(requiredModules);
@@ -128,18 +166,14 @@ PluginComponent {
     }
 
     onMaxPointsChanged: {
-        cpuHistory = cpuHistory.slice(-maxPoints);
-        tempHistory = tempHistory.slice(-maxPoints);
-        memHistory = memHistory.slice(-maxPoints);
-        netRxHistory = netRxHistory.slice(-maxPoints);
-        netTxHistory = netTxHistory.slice(-maxPoints);
-        diskReadHistory = diskReadHistory.slice(-maxPoints);
-        diskWriteHistory = diskWriteHistory.slice(-maxPoints);
-        gpuTempHistory = gpuTempHistory.slice(-maxPoints);
+        const next = {};
+        for (const key of Object.keys(histories))
+            next[key] = histories[key].slice(-maxPoints);
+        histories = next;
     }
 
     function pushValue(arr, value) {
-        var next = arr.slice();
+        const next = arr.slice();
         next.push(value);
         if (next.length > maxPoints)
             next.shift();
@@ -154,85 +188,71 @@ PluginComponent {
         return (bytesPerSec / (1024 * 1024)).toFixed(1) + " MB/s";
     }
 
-    function historyFor(key) {
-        switch (key) {
-        case "cpu":
-            return cpuHistory;
-        case "temp":
-            return tempHistory;
-        case "mem":
-            return memHistory;
-        case "net":
-            return netRxHistory;
-        case "disk":
-            return diskReadHistory;
-        case "gpu":
-            return gpuTempHistory;
+    function sampleValue(series) {
+        switch (series) {
+            case "cpu":
+                return DgopService.cpuUsage;
+            case "temp":
+                return DgopService.cpuTemperature;
+            case "mem":
+                return DgopService.memoryUsage;
+            case "netRx":
+                return DgopService.networkRxRate;
+            case "netTx":
+                return DgopService.networkTxRate;
+            case "diskRead":
+                return DgopService.diskReadRate;
+            case "diskWrite":
+                return DgopService.diskWriteRate;
+            case "gpuTemp":
+                return selectedGpu ? (selectedGpu.temperature || 0) : 0;
         }
-        return [];
-    }
-
-    function history2For(key) {
-        if (key === "net")
-            return netTxHistory;
-        if (key === "disk")
-            return diskWriteHistory;
-        return [];
+        return 0;
     }
 
     function pillValueText(key) {
         switch (key) {
-        case "cpu":
-            return DgopService.cpuUsage.toFixed(0) + "%";
-        case "temp":
-            return DgopService.cpuTemperature.toFixed(0) + "°";
-        case "mem":
-            return DgopService.memoryUsage.toFixed(0) + "%";
-        case "net":
-            return formatRate(DgopService.networkRxRate);
-        case "disk":
-            return formatRate(DgopService.diskReadRate);
-        case "gpu":
-            return (selectedGpu ? (selectedGpu.temperature || 0) : 0).toFixed(0) + "°";
+            case "cpu":
+                return DgopService.cpuUsage.toFixed(0) + "%";
+            case "temp":
+                return DgopService.cpuTemperature.toFixed(0) + "°";
+            case "mem":
+                return DgopService.memoryUsage.toFixed(0) + "%";
+            case "net":
+                return formatRate(DgopService.networkRxRate);
+            case "disk":
+                return formatRate(DgopService.diskReadRate);
+            case "gpu":
+                return (selectedGpu ? (selectedGpu.temperature || 0) : 0).toFixed(0) + "°";
         }
         return "";
     }
 
     function popoutValueText(key) {
         switch (key) {
-        case "cpu":
-            return DgopService.cpuUsage.toFixed(1) + "%";
-        case "temp":
-            return DgopService.cpuTemperature.toFixed(0) + "°C";
-        case "mem":
-            return DgopService.memoryUsage.toFixed(1) + "%  (" + (DgopService.usedMemoryMB / 1024).toFixed(1) + " / " + (DgopService.totalMemoryMB / 1024).toFixed(1) + " GB)";
-        case "net":
-            return "↓ " + formatRate(DgopService.networkRxRate) + "  ↑ " + formatRate(DgopService.networkTxRate);
-        case "disk":
-            return "R " + formatRate(DgopService.diskReadRate) + "  W " + formatRate(DgopService.diskWriteRate);
-        case "gpu":
-            return selectedGpu ? (selectedGpu.temperature || 0).toFixed(0) + "°C  (" + (selectedGpu.displayName || "GPU") + ")" : "no GPU detected";
+            case "cpu":
+                return DgopService.cpuUsage.toFixed(1) + "%";
+            case "temp":
+                return DgopService.cpuTemperature.toFixed(0) + "°C";
+            case "mem":
+                return DgopService.memoryUsage.toFixed(1) + "%  (" + (DgopService.usedMemoryMB / 1024).toFixed(1) + " / " + (DgopService.totalMemoryMB / 1024).toFixed(1) + " GB)";
+            case "net":
+                return "↓ " + formatRate(DgopService.networkRxRate) + "  ↑ " + formatRate(DgopService.networkTxRate);
+            case "disk":
+                return "R " + formatRate(DgopService.diskReadRate) + "  W " + formatRate(DgopService.diskWriteRate);
+            case "gpu":
+                return selectedGpu ? (selectedGpu.temperature || 0).toFixed(0) + "°C  (" + (selectedGpu.displayName || "GPU") + ")" : "no GPU detected";
         }
         return "";
     }
 
     function sampleMetrics() {
-        if (showCpu)
-            cpuHistory = pushValue(cpuHistory, DgopService.cpuUsage);
-        if (showTemp)
-            tempHistory = pushValue(tempHistory, DgopService.cpuTemperature);
-        if (showMem)
-            memHistory = pushValue(memHistory, DgopService.memoryUsage);
-        if (showNet) {
-            netRxHistory = pushValue(netRxHistory, DgopService.networkRxRate);
-            netTxHistory = pushValue(netTxHistory, DgopService.networkTxRate);
+        const next = Object.assign({}, histories);
+        for (const m of metrics) {
+            for (const s of m.series)
+                next[s] = pushValue(next[s] ?? [], sampleValue(s));
         }
-        if (showDisk) {
-            diskReadHistory = pushValue(diskReadHistory, DgopService.diskReadRate);
-            diskWriteHistory = pushValue(diskWriteHistory, DgopService.diskWriteRate);
-        }
-        if (showGpu)
-            gpuTempHistory = pushValue(gpuTempHistory, selectedGpu ? (selectedGpu.temperature || 0) : 0);
+        histories = next;
     }
 
     Connections {
@@ -245,7 +265,7 @@ PluginComponent {
     }
 
     component LineChart: Canvas {
-        id: chart
+        renderStrategy: Canvas.Cooperative
 
         property var values: []
         property var values2: []
@@ -257,34 +277,44 @@ PluginComponent {
         readonly property real effectiveMax: {
             if (!autoScale)
                 return fixedMax;
-            var max = 1024;
-            for (var i = 0; i < values.length; i++)
-                max = Math.max(max, values[i]);
-            for (var j = 0; j < values2.length; j++)
-                max = Math.max(max, values2[j]);
+            let max = 1024;
+            for (const v of values)
+                max = Math.max(max, v);
+            for (const v of values2)
+                max = Math.max(max, v);
             return max * 1.1;
         }
+
+        readonly property bool smoothLines: root.smoothCharts
 
         onValuesChanged: requestPaint()
         onValues2Changed: requestPaint()
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
+        onSmoothLinesChanged: requestPaint()
 
         function drawSeries(ctx, vals, color) {
             if (vals.length < 2)
                 return;
-            var step = width / (root.maxPoints - 1);
-            var offset = width - (vals.length - 1) * step;
+            const step = width / (root.maxPoints - 1);
+            const offset = width - (vals.length - 1) * step;
+            const xs = [];
+            const ys = [];
+            for (let i = 0; i < vals.length; i++) {
+                xs.push(offset + i * step);
+                ys.push(height - Math.min(1, vals[i] / effectiveMax) * (height - 2) - 1);
+            }
             ctx.strokeStyle = color;
             ctx.lineWidth = 1.5;
             ctx.beginPath();
-            for (var i = 0; i < vals.length; i++) {
-                var x = offset + i * step;
-                var y = height - Math.min(1, vals[i] / effectiveMax) * (height - 2) - 1;
-                if (i === 0)
-                    ctx.moveTo(x, y);
-                else
-                    ctx.lineTo(x, y);
+            ctx.moveTo(xs[0], ys[0]);
+            if (smoothLines) {
+                for (let i = 1; i < xs.length - 1; i++)
+                    ctx.quadraticCurveTo(xs[i], ys[i], (xs[i] + xs[i + 1]) / 2, (ys[i] + ys[i + 1]) / 2);
+                ctx.lineTo(xs[xs.length - 1], ys[ys.length - 1]);
+            } else {
+                for (let i = 1; i < xs.length; i++)
+                    ctx.lineTo(xs[i], ys[i]);
             }
             ctx.stroke();
             ctx.lineTo(width, height);
@@ -295,11 +325,51 @@ PluginComponent {
         }
 
         onPaint: {
-            var ctx = getContext("2d");
+            const ctx = getContext("2d");
             ctx.clearRect(0, 0, width, height);
             drawSeries(ctx, values, lineColor);
             if (values2.length > 0)
                 drawSeries(ctx, values2, lineColor2);
+        }
+    }
+
+    component MetricPill: Grid {
+        id: pill
+
+        property var metric
+        property bool vertical: false
+        property int pillIconSize
+        property int chartW
+        property int chartH
+
+        columns: vertical ? 1 : 3
+        spacing: Theme.spacingXS
+        verticalItemAlignment: Grid.AlignVCenter
+        horizontalItemAlignment: Grid.AlignHCenter
+
+        DankIcon {
+            visible: pill.metric.showIcon
+            name: pill.metric.icon
+            size: pill.pillIconSize
+            color: pill.metric.color
+        }
+
+        StyledText {
+            visible: pill.metric.showValue
+            text: root.pillValueText(pill.metric.key)
+            font.pixelSize: Theme.fontSizeSmall
+            color: Theme.surfaceText
+        }
+
+        LineChart {
+            visible: pill.metric.showChart
+            width: pill.chartW
+            height: pill.chartH
+            values: root.histories[pill.metric.series[0]] ?? []
+            values2: pill.metric.series.length > 1 ? (root.histories[pill.metric.series[1]] ?? []) : []
+            autoScale: pill.metric.autoScale
+            lineColor: pill.metric.color
+            lineColor2: pill.metric.color2
         }
     }
 
@@ -310,40 +380,14 @@ PluginComponent {
             Repeater {
                 model: root.metrics
 
-                Row {
-                    id: hMetric
-
+                MetricPill {
                     required property var modelData
 
-                    spacing: Theme.spacingXS
+                    metric: modelData
+                    pillIconSize: root.iconSize - 4
+                    chartW: root.chartWidth
+                    chartH: root.widgetThickness - 10
                     anchors.verticalCenter: parent.verticalCenter
-
-                    DankIcon {
-                        visible: hMetric.modelData.showIcon
-                        name: hMetric.modelData.icon
-                        size: root.iconSize - 4
-                        color: hMetric.modelData.color
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-
-                    StyledText {
-                        visible: hMetric.modelData.showValue
-                        text: root.pillValueText(hMetric.modelData.key)
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: Theme.surfaceText
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-
-                    LineChart {
-                        width: root.chartWidth
-                        height: root.widgetThickness - 10
-                        anchors.verticalCenter: parent.verticalCenter
-                        values: root.historyFor(hMetric.modelData.key)
-                        values2: root.history2For(hMetric.modelData.key)
-                        autoScale: hMetric.modelData.autoScale
-                        lineColor: hMetric.modelData.color
-                        lineColor2: hMetric.modelData.color2
-                    }
                 }
             }
         }
@@ -356,100 +400,102 @@ PluginComponent {
             Repeater {
                 model: root.metrics
 
-                Column {
-                    id: vMetric
-
+                MetricPill {
                     required property var modelData
 
-                    spacing: Theme.spacingXS
+                    vertical: true
+                    metric: modelData
+                    pillIconSize: root.iconSize - 6
+                    chartW: root.widgetThickness - 10
+                    chartH: 24
                     anchors.horizontalCenter: parent.horizontalCenter
-
-                    DankIcon {
-                        visible: vMetric.modelData.showIcon
-                        name: vMetric.modelData.icon
-                        size: root.iconSize - 6
-                        color: vMetric.modelData.color
-                        anchors.horizontalCenter: parent.horizontalCenter
-                    }
-
-                    StyledText {
-                        visible: vMetric.modelData.showValue
-                        text: root.pillValueText(vMetric.modelData.key)
-                        font.pixelSize: Theme.fontSizeSmall
-                        color: Theme.surfaceText
-                        anchors.horizontalCenter: parent.horizontalCenter
-                    }
-
-                    LineChart {
-                        width: root.widgetThickness - 10
-                        height: 24
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        values: root.historyFor(vMetric.modelData.key)
-                        values2: root.history2For(vMetric.modelData.key)
-                        autoScale: vMetric.modelData.autoScale
-                        lineColor: vMetric.modelData.color
-                        lineColor2: vMetric.modelData.color2
-                    }
                 }
             }
         }
     }
 
     popoutContent: Component {
-        Column {
-            spacing: Theme.spacingM
-            padding: Theme.spacingL
+        PopoutComponent {
+            headerText: "System Monitor"
+            showCloseButton: true
 
-            StyledText {
-                text: "System Monitor"
-                font.pixelSize: Theme.fontSizeLarge
-                font.weight: Font.Medium
-                color: Theme.surfaceText
-            }
-
-            Repeater {
-                model: root.metrics
-
-                Column {
-                    id: section
-
-                    required property var modelData
-
+            headerActions: Component {
+                Row {
                     spacing: Theme.spacingXS
 
-                    Row {
-                        spacing: Theme.spacingS
-
-                        DankIcon {
-                            name: section.modelData.icon
-                            size: Theme.iconSize - 6
-                            color: section.modelData.color
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-
-                        StyledText {
-                            text: section.modelData.label
-                            font.pixelSize: Theme.fontSizeSmall
-                            color: section.modelData.color
-                            anchors.verticalCenter: parent.verticalCenter
-                        }
-
-                        StyledText {
-                            text: root.popoutValueText(section.modelData.key)
-                            font.pixelSize: Theme.fontSizeSmall
-                            color: Theme.surfaceText
-                            anchors.verticalCenter: parent.verticalCenter
+                    DankActionButton {
+                        iconName: "settings"
+                        tooltipText: "Plugin settings"
+                        onClicked: {
+                            root.closePopout();
+                            PopoutService.openSettingsWithTab("plugins");
                         }
                     }
 
-                    LineChart {
-                        width: root.popoutWidth - Theme.spacingL * 2
-                        height: 64
-                        values: root.historyFor(section.modelData.key)
-                        values2: root.history2For(section.modelData.key)
-                        autoScale: section.modelData.autoScale
-                        lineColor: section.modelData.color
-                        lineColor2: section.modelData.color2
+                    DankActionButton {
+                        iconName: "open_in_new"
+                        tooltipText: "Open system monitor"
+                        onClicked: {
+                            root.closePopout();
+                            PopoutService.showProcessListModal();
+                        }
+                    }
+                }
+            }
+
+            Column {
+                id: metricsColumn
+
+                width: parent.width
+                spacing: Theme.spacingM
+                leftPadding: Theme.spacingS
+                rightPadding: Theme.spacingS
+                bottomPadding: Theme.spacingS
+
+                Repeater {
+                    model: root.metrics
+
+                    Column {
+                        id: section
+
+                        required property var modelData
+
+                        spacing: Theme.spacingXS
+
+                        Row {
+                            spacing: Theme.spacingS
+
+                            DankIcon {
+                                name: section.modelData.icon
+                                size: Theme.iconSize - 6
+                                color: section.modelData.color
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+
+                            StyledText {
+                                text: section.modelData.label
+                                font.pixelSize: Theme.fontSizeSmall
+                                color: section.modelData.color
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+
+                            StyledText {
+                                text: root.popoutValueText(section.modelData.key)
+                                font.pixelSize: Theme.fontSizeSmall
+                                color: Theme.surfaceText
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+
+                        LineChart {
+                            width: metricsColumn.width - Theme.spacingS * 2
+                            height: 64
+                            values: root.histories[section.modelData.series[0]] ?? []
+                            values2: section.modelData.series.length > 1 ? (root.histories[section.modelData.series[1]] ?? []) : []
+                            autoScale: section.modelData.autoScale
+                            lineColor: section.modelData.color
+                            lineColor2: section.modelData.color2
+                        }
                     }
                 }
             }
