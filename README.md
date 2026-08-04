@@ -19,7 +19,13 @@ temperature, RAM, network, disk and GPU right in the DankBar, with a detailed po
 - DankMaterialShell ≥ 1.5.0
 - [`dgop`](https://github.com/AvengeMedia/dgop) (DMS's system stats backend — installed with DMS)
 
-## Installation
+## [Installation](dms://plugin/install/systemMonitor)
+
+```sh
+dms plugins install systemMonitor
+```
+
+OR
 
 ```sh
 git clone https://github.com/chr314/dms-system-monitor \
