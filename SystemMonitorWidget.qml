@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell.Io
 import qs.Common
 import qs.Services
 import qs.Widgets
@@ -8,6 +9,7 @@ PluginComponent {
     id: root
 
     readonly property bool showCpu: pluginData.showCpu ?? true
+    readonly property bool showCpuFreq: pluginData.showCpuFreq ?? false
     readonly property bool showTemp: pluginData.showTemp ?? true
     readonly property bool showMem: pluginData.showMem ?? true
     readonly property bool showNet: pluginData.showNet ?? true
@@ -23,6 +25,20 @@ PluginComponent {
     readonly property string gpuPciId: pluginData.gpuPciId ?? ""
 
     property var histories: ({})
+    property int cpuFreqMaxMHz: 0
+
+    FileView {
+        id: cpuFreqMaxFile
+
+        path: "/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq"
+        blockLoading: true
+        watchChanges: false
+        onLoaded: {
+            const kHz = parseInt(cpuFreqMaxFile.text().trim(), 10);
+            root.cpuFreqMaxMHz = isNaN(kHz) ? 0 : Math.round(kHz / 1000);
+        }
+        onLoadFailed: error => root.cpuFreqMaxMHz = 0
+    }
 
     readonly property var selectedGpu: {
         const gpus = DgopService.availableGpus || [];
@@ -43,6 +59,17 @@ PluginComponent {
             series: ["cpu"],
             colors: [["cpuColor", "primary"]],
             autoScale: false
+        },
+        {
+            key: "cpuFreq",
+            show: showCpuFreq,
+            module: "cpu",
+            label: "Freq",
+            icon: "speed",
+            series: ["cpuFreq"],
+            colors: [["cpuFreqColor", "info"]],
+            autoScale: cpuFreqMaxMHz <= 0,
+            fixedMax: cpuFreqMaxMHz
         },
         {
             key: "temp",
@@ -96,12 +123,28 @@ PluginComponent {
         }
     ]
 
-    readonly property var metrics: metricDefs.filter(d => d.show).map(d => ({
+    readonly property var orderedDefs: {
+        const order = pluginData.metricOrder ?? [];
+        const ranked = [];
+        for (const k of order) {
+            const d = metricDefs.find(m => m.key === k);
+            if (d && !ranked.includes(d))
+                ranked.push(d);
+        }
+        for (const d of metricDefs) {
+            if (!ranked.includes(d))
+                ranked.push(d);
+        }
+        return ranked;
+    }
+
+    readonly property var metrics: orderedDefs.filter(d => d.show).map(d => ({
         key: d.key,
         label: d.label,
         icon: d.icon,
         series: d.series,
         autoScale: d.autoScale,
+        fixedMax: d.fixedMax ?? 100,
         showIcon: pluginData[d.key + "ShowIcon"] ?? true,
         showValue: pluginData[d.key + "ShowValue"] ?? false,
         showChart: pluginData[d.key + "ShowChart"] ?? true,
@@ -192,6 +235,8 @@ PluginComponent {
         switch (series) {
             case "cpu":
                 return DgopService.cpuUsage;
+            case "cpuFreq":
+                return DgopService.cpuFrequency;
             case "temp":
                 return DgopService.cpuTemperature;
             case "mem":
@@ -214,6 +259,8 @@ PluginComponent {
         switch (key) {
             case "cpu":
                 return DgopService.cpuUsage.toFixed(0) + "%";
+            case "cpuFreq":
+                return (DgopService.cpuFrequency / 1000).toFixed(1) + " GHz";
             case "temp":
                 return DgopService.cpuTemperature.toFixed(0) + "°";
             case "mem":
@@ -232,6 +279,8 @@ PluginComponent {
         switch (key) {
             case "cpu":
                 return DgopService.cpuUsage.toFixed(1) + "%";
+            case "cpuFreq":
+                return DgopService.cpuFrequency.toFixed(0) + " MHz" + (cpuFreqMaxMHz > 0 ? "  (max " + cpuFreqMaxMHz + " MHz)" : "");
             case "temp":
                 return DgopService.cpuTemperature.toFixed(0) + "°C";
             case "mem":
@@ -368,6 +417,7 @@ PluginComponent {
             values: root.histories[pill.metric.series[0]] ?? []
             values2: pill.metric.series.length > 1 ? (root.histories[pill.metric.series[1]] ?? []) : []
             autoScale: pill.metric.autoScale
+            fixedMax: pill.metric.fixedMax
             lineColor: pill.metric.color
             lineColor2: pill.metric.color2
         }
@@ -493,6 +543,7 @@ PluginComponent {
                             values: root.histories[section.modelData.series[0]] ?? []
                             values2: section.modelData.series.length > 1 ? (root.histories[section.modelData.series[1]] ?? []) : []
                             autoScale: section.modelData.autoScale
+                            fixedMax: section.modelData.fixedMax
                             lineColor: section.modelData.color
                             lineColor2: section.modelData.color2
                         }

@@ -1,7 +1,7 @@
 # System Monitor
 
 Real-time system monitor plugin for [DankMaterialShell](https://danklinux.com/) — compact line charts for CPU,
-temperature, RAM, network, disk and GPU right in the DankBar, with a detailed popout on click.
+frequency, temperature, RAM, network, disk and GPU right in the DankBar, with a detailed popout on click.
 
 ![popup screenshot](screenshots/popup.png)
 
@@ -9,8 +9,9 @@ temperature, RAM, network, disk and GPU right in the DankBar, with a detailed po
 
 - Live line charts in the bar (horizontal and vertical bars supported)
 - Click popout with larger charts and exact current values
-- Metrics: CPU usage, CPU temperature, RAM usage, network up/down, disk read/write, GPU temperature
+- Metrics: CPU usage, CPU frequency, CPU temperature, RAM usage, network up/down, disk read/write, GPU temperature
 - Per-metric options: enable/disable, show icon, show live value, custom color
+- Reorderable metrics — pick the order they appear in the bar and the popout
 - Configurable chart width and history length (30–300 s)
 - Theme colors by default, fully customizable per-series colors
 
@@ -49,15 +50,16 @@ Open the plugin's settings from **Settings → Plugins → System Monitor**.
 
 ### Per metric
 
-Every metric has its own section with the same set of options (`<metric>` = `cpu`, `temp`, `mem`, `net`, `disk`, `gpu`):
+Every metric has its own section with the same set of options (`<metric>` = `cpu`, `cpuFreq`, `temp`, `mem`, `net`,
+`disk`, `gpu`):
 
-| Setting     | Key                                                                                                            | Default                               | Description                                    |
-|-------------|----------------------------------------------------------------------------------------------------------------|---------------------------------------|------------------------------------------------|
-| Show metric | `showCpu` / `showTemp` / `showMem` / `showNet` / `showDisk` / `showGpu`                                        | CPU/temp/RAM/network on; disk/GPU off | Show this metric's chart in the bar and popout |
-| Show icon   | `<metric>ShowIcon`                                                                                             | on                                    | Metric icon next to the chart                  |
-| Show value  | `<metric>ShowValue`                                                                                            | off                                   | Live value between the icon and the chart      |
-| Color       | `cpuColor`, `tempColor`, `memColor`, `netRxColor`, `netTxColor`, `diskReadColor`, `diskWriteColor`, `gpuColor` | theme colors                          | Applied when custom colors is on               |
-| GPU         | `gpuPciId`                                                                                                     | first GPU                             | Which GPU to monitor (GPU section only)        |
+| Setting     | Key                                                                                                                            | Default                                    | Description                                    |
+|-------------|--------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------|------------------------------------------------|
+| Show metric | `showCpu` / `showCpuFreq` / `showTemp` / `showMem` / `showNet` / `showDisk` / `showGpu`                                        | CPU/temp/RAM/network on; freq/disk/GPU off | Show this metric's chart in the bar and popout |
+| Show icon   | `<metric>ShowIcon`                                                                                                             | on                                         | Metric icon next to the chart                  |
+| Show value  | `<metric>ShowValue`                                                                                                            | off                                        | Live value between the icon and the chart      |
+| Color       | `cpuColor`, `cpuFreqColor`, `tempColor`, `memColor`, `netRxColor`, `netTxColor`, `diskReadColor`, `diskWriteColor`, `gpuColor` | theme colors                               | Applied when custom colors is on               |
+| GPU         | `gpuPciId`                                                                                                                     | first GPU                                  | Which GPU to monitor (GPU section only)        |
 
 ## Development
 

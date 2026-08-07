@@ -31,7 +31,8 @@ PluginSettings {
             {text: "RAM", icon: "developer_board"},
             {text: "Net", icon: "network_check"},
             {text: "Disk", icon: "storage"},
-            {text: "GPU", icon: "auto_awesome_mosaic"}
+            {text: "GPU", icon: "auto_awesome_mosaic"},
+            {text: "Order", icon: "reorder"}
         ]
         onTabClicked: index => currentIndex = index
     }
@@ -160,6 +161,46 @@ PluginSettings {
             settingKey: "tempColor"
             label: "Color"
             defaultValue: Theme.tertiary
+        }
+
+        StyledText {
+            width: parent.width
+            text: "Frequency"
+            font.pixelSize: Theme.fontSizeMedium
+            font.weight: Font.Medium
+            color: Theme.primary
+        }
+
+        ToggleSetting {
+            settingKey: "showCpuFreq"
+            label: "Show CPU frequency"
+            description: "Charted against the CPU's maximum clock"
+            defaultValue: false
+        }
+
+        ToggleSetting {
+            settingKey: "cpuFreqShowIcon"
+            label: "Show icon"
+            defaultValue: true
+        }
+
+        ToggleSetting {
+            settingKey: "cpuFreqShowValue"
+            label: "Show value"
+            defaultValue: false
+        }
+
+        ToggleSetting {
+            settingKey: "cpuFreqShowChart"
+            label: "Show chart"
+            description: "Chart in the bar"
+            defaultValue: true
+        }
+
+        ColorSetting {
+            settingKey: "cpuFreqColor"
+            label: "Color"
+            defaultValue: Theme.info
         }
     }
 
@@ -335,6 +376,142 @@ PluginSettings {
             settingKey: "gpuColor"
             label: "Color"
             defaultValue: Theme.tertiary
+        }
+    }
+
+    Column {
+        id: orderTab
+
+        readonly property var metricMeta: [
+            {key: "cpu", label: "CPU", icon: "memory", showKey: "showCpu", defaultShow: true},
+            {key: "cpuFreq", label: "Freq", icon: "speed", showKey: "showCpuFreq", defaultShow: false},
+            {key: "temp", label: "Temp", icon: "device_thermostat", showKey: "showTemp", defaultShow: true},
+            {key: "mem", label: "RAM", icon: "developer_board", showKey: "showMem", defaultShow: true},
+            {key: "net", label: "Network", icon: "network_check", showKey: "showNet", defaultShow: true},
+            {key: "disk", label: "Disk", icon: "storage", showKey: "showDisk", defaultShow: false},
+            {key: "gpu", label: "GPU", icon: "auto_awesome_mosaic", showKey: "showGpu", defaultShow: false}
+        ]
+
+        property var order: []
+        property var shown: ({})
+
+        function metaFor(key) {
+            return metricMeta.find(m => m.key === key);
+        }
+
+        function loadValue() {
+            const keys = metricMeta.map(m => m.key);
+            const stored = root.loadValue("metricOrder", []);
+            const next = (Array.isArray(stored) ? stored : []).filter(k => keys.includes(k));
+            for (const k of keys) {
+                if (!next.includes(k))
+                    next.push(k);
+            }
+            order = next;
+
+            const flags = {};
+            for (const m of metricMeta)
+                flags[m.key] = root.loadValue(m.showKey, m.defaultShow);
+            shown = flags;
+        }
+
+        function move(index, delta) {
+            const next = order.slice();
+            const key = next.splice(index, 1)[0];
+            next.splice(index + delta, 0, key);
+            order = next;
+            root.saveValue("metricOrder", next);
+        }
+
+        Component.onCompleted: Qt.callLater(loadValue)
+
+        width: parent.width
+        visible: tabBar.currentIndex === 6
+        spacing: Theme.spacingS
+
+        StyledText {
+            width: parent.width
+            text: "Order metrics as they appear in the bar and the popout"
+            font.pixelSize: Theme.fontSizeSmall
+            color: Theme.surfaceVariantText
+            wrapMode: Text.WordWrap
+        }
+
+        Repeater {
+            model: orderTab.order
+
+            Rectangle {
+                id: orderRow
+
+                required property int index
+                required property string modelData
+
+                readonly property var meta: orderTab.metaFor(modelData)
+                readonly property bool isShown: orderTab.shown[modelData] ?? false
+
+                width: orderTab.width
+                height: 48
+                radius: Theme.cornerRadius
+                color: Theme.surfaceContainer
+
+                DankIcon {
+                    id: metricIcon
+
+                    anchors.left: parent.left
+                    anchors.leftMargin: Theme.spacingM
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: orderRow.meta.icon
+                    size: Theme.iconSize
+                    color: orderRow.isShown ? Theme.primary : Theme.outline
+                }
+
+                StyledText {
+                    id: metricLabel
+
+                    anchors.left: metricIcon.right
+                    anchors.leftMargin: Theme.spacingM
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: orderRow.meta.label
+                    font.pixelSize: Theme.fontSizeMedium
+                    font.weight: Font.Medium
+                    color: orderRow.isShown ? Theme.surfaceText : Theme.outline
+                }
+
+                DankIcon {
+                    anchors.left: metricLabel.right
+                    anchors.leftMargin: Theme.spacingS
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: "visibility_off"
+                    size: 14
+                    color: Theme.outline
+                    visible: !orderRow.isShown
+                }
+
+                Row {
+                    anchors.right: parent.right
+                    anchors.rightMargin: Theme.spacingS
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Theme.spacingXS
+
+                    DankActionButton {
+                        buttonSize: 32
+                        iconName: "keyboard_arrow_up"
+                        iconSize: 18
+                        enabled: orderRow.index > 0
+                        iconColor: enabled ? Theme.surfaceText : Theme.outlineVariant
+                        onClicked: orderTab.move(orderRow.index, -1)
+                    }
+
+                    DankActionButton {
+                        buttonSize: 32
+                        iconName: "keyboard_arrow_down"
+                        iconSize: 18
+                        enabled: orderRow.index < orderTab.order.length - 1
+                        iconColor: enabled ? Theme.surfaceText : Theme.outlineVariant
+                        onClicked: orderTab.move(orderRow.index, 1)
+                    }
+                }
+            }
         }
     }
 }
