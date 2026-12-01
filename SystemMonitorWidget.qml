@@ -4,6 +4,7 @@ import qs.Common
 import qs.Services
 import qs.Widgets
 import qs.Modules.Plugins
+import qs.DCommon.Widgets
 
 PluginComponent {
     id: root
@@ -396,7 +397,7 @@ PluginComponent {
         verticalItemAlignment: Grid.AlignVCenter
         horizontalItemAlignment: Grid.AlignHCenter
 
-        DankIcon {
+        DIcon {
             visible: pill.metric.showIcon
             name: pill.metric.icon
             size: pill.pillIconSize
@@ -473,7 +474,7 @@ PluginComponent {
                 Row {
                     spacing: Theme.spacingXS
 
-                    DankActionButton {
+                    DActionButton {
                         iconName: "settings"
                         tooltipText: "Plugin settings"
                         onClicked: {
@@ -482,7 +483,7 @@ PluginComponent {
                         }
                     }
 
-                    DankActionButton {
+                    DActionButton {
                         iconName: "open_in_new"
                         tooltipText: "Open system monitor"
                         onClicked: {
@@ -515,7 +516,7 @@ PluginComponent {
                         Row {
                             spacing: Theme.spacingS
 
-                            DankIcon {
+                            DIcon {
                                 name: section.modelData.icon
                                 size: Theme.iconSize - 6
                                 color: section.modelData.color

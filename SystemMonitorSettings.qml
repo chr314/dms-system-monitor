@@ -3,6 +3,7 @@ import qs.Common
 import qs.Services
 import qs.Widgets
 import qs.Modules.Plugins
+import qs.DCommon.Widgets
 
 PluginSettings {
     id: root
@@ -20,7 +21,7 @@ PluginSettings {
         color: Theme.surfaceText
     }
 
-    DankTabBar {
+    DTabBar {
         id: tabBar
 
         width: parent.width
@@ -454,7 +455,7 @@ PluginSettings {
                 radius: Theme.cornerRadius
                 color: Theme.surfaceContainer
 
-                DankIcon {
+                DIcon {
                     id: metricIcon
 
                     anchors.left: parent.left
@@ -477,7 +478,7 @@ PluginSettings {
                     color: orderRow.isShown ? Theme.surfaceText : Theme.outline
                 }
 
-                DankIcon {
+                DIcon {
                     anchors.left: metricLabel.right
                     anchors.leftMargin: Theme.spacingS
                     anchors.verticalCenter: parent.verticalCenter
@@ -493,7 +494,7 @@ PluginSettings {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: Theme.spacingXS
 
-                    DankActionButton {
+                    DActionButton {
                         buttonSize: 32
                         iconName: "keyboard_arrow_up"
                         iconSize: 18
@@ -502,7 +503,7 @@ PluginSettings {
                         onClicked: orderTab.move(orderRow.index, -1)
                     }
 
-                    DankActionButton {
+                    DActionButton {
                         buttonSize: 32
                         iconName: "keyboard_arrow_down"
                         iconSize: 18

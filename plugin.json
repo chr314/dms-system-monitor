@@ -10,5 +10,5 @@
   "component": "./SystemMonitorWidget.qml",
   "settings": "./SystemMonitorSettings.qml",
   "permissions": ["settings_read", "settings_write"],
-  "requires_dms": ">=1.5.0"
+  "requires_dms": ">=2.0.0"
 }
